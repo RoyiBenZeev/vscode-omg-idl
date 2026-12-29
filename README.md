@@ -15,38 +15,196 @@ including most of the rules from the following building blocks:
 
 ![Syntax Highlighting](https://raw.githubusercontent.com/rticommunity/vscode-omg-idl/master/images/hello_world_idl.png)
 
-## Navigation
+On top of highlighting, this fork adds code navigation: go to definition,
+clickable `#include` paths, hover docs, document outline and workspace symbol
+search. It works in VS Code and in editors built on it, such as Cursor.
 
-On top of highlighting, the extension indexes every `.idl` file in the workspace:
+- [Install](#install)
+- [Use](#use)
+- [Troubleshooting](#troubleshooting)
+- [Build from source](#build-from-source)
+- [Develop](#develop)
+- [How it works](#how-it-works)
 
-* **Go to Definition / Peek** (F12, Ctrl+click) on type names, including scoped
-  names such as `geo::Point` and `::geo::Point`. Relative names are resolved from
-  the enclosing module outwards, as the IDL specification does. Clicking `geo`
-  in `geo::Point` goes to the module.
-* **Ctrl+click on `#include "..."`** opens the included file. Includes are resolved
-  next to the including file first, then against any workspace file whose path
-  ends with the include path.
-* **Hover** shows the declaration kind, its scoped name and its documentation
-  (`@doc("...")` or the comment above it).
-* **Outline, breadcrumbs and Go to Symbol in File** (Ctrl+Shift+O).
-* **Go to Symbol in Workspace** (Ctrl+T).
+## Install
 
-When several copies of a file exist (for example vendored copies), definitions in
-the current file and in the files it includes win over the others.
+The extension is not on the Marketplace. You install it from a `.vsix` file,
+which you either [build from source](#build-from-source) or get from a teammate.
 
-The index is a lightweight scanner, not a full IDL compiler: it does not expand
-macros or evaluate `#ifdef`, and it reports no errors.
+It keeps the original extension ID, `rti.omg-idl`, so it **replaces** the
+RTI "OMG IDL" extension if you have it installed.
 
-## Development
+### VS Code
 
 ```sh
-npm install
-npm test            # compile and run the unit tests
-npm run package     # build omg-idl-<version>.vsix
-code --install-extension omg-idl-*.vsix
+code --install-extension omg-idl-1.1.0.vsix --force
 ```
 
-Press F5 in VS Code to start an Extension Development Host.
+Or in the UI: Extensions view → `···` menu → **Install from VSIX…** → pick the file.
+
+### Cursor
+
+Cursor keeps its own extensions, separate from VS Code. Use the `cursor` command,
+not `code`:
+
+```sh
+cursor --install-extension omg-idl-1.1.0.vsix --force
+```
+
+Or in the UI: Extensions view → `···` menu → **Install from VSIX…**.
+
+### After installing
+
+Reload the window: Ctrl+Shift+P → **Developer: Reload Window**.
+
+Check that the new version is active:
+
+```sh
+code --list-extensions --show-versions | grep omg-idl     # or: cursor --list-extensions ...
+# rti.omg-idl@1.1.0
+```
+
+### Uninstall or go back to the RTI version
+
+```sh
+code --uninstall-extension rti.omg-idl      # or: cursor --uninstall-extension rti.omg-idl
+```
+
+Then install "OMG IDL" by RTI from the Extensions view if you want the original back.
+
+## Use
+
+Open a **folder** that contains your `.idl` files (File → Open Folder). The
+extension indexes every `.idl` file in that folder in the background; about
+1,500 files take under a second.
+
+| What | How |
+|---|---|
+| Go to the definition of a type | F12 or Ctrl+click the type name |
+| Peek the definition inline | Alt+F12 |
+| Go to a module | Ctrl+click the module part: `geo` in `geo::Point` |
+| Open an included file | Ctrl+click the path in `#include "geo/Point.idl"` |
+| Read a type's documentation | Hover over the type name |
+| Outline of the current file | Ctrl+Shift+O, the Outline view, or the breadcrumbs |
+| Find any type in the workspace | Ctrl+T, then type part of its name |
+
+Ctrl is Cmd on macOS.
+
+### What it understands
+
+* **Scoped names.** `geo::Point` and `::geo::Point` (absolute) both work. A short
+  name such as `Point` is looked up from the enclosing module outwards, as the
+  IDL specification does.
+* **Declarations:** `module`, `struct`, `union`, `enum` and its values, `bitmask`,
+  `bitset`, `typedef` (including several names in one typedef), `const`,
+  `native`, `interface`, `exception`, `valuetype` and the other IDL type keywords.
+  Struct members are not separate symbols.
+* **Enum values** resolve both as `geo::RED` (as the specification scopes them) and
+  as `geo::Color::RED`.
+* **Documentation** for hover comes from `@doc("...")`, or else from the `//` or
+  `/* */` comment directly above the declaration. A comment at the end of a line
+  of code, or one separated by a blank line, is not used.
+* **Includes** are looked up next to the including file first. Otherwise any file
+  in the workspace whose path ends with the include path matches, so includes
+  relative to a `src/` or `idl/` root work without any setup.
+* **Duplicate copies.** When the same file exists in several places (for example
+  vendored copies under `third_party/`), go to definition picks the copy in the
+  current file or in the files it includes. A real definition always wins over a
+  forward declaration such as `struct Point;`.
+
+### Limits
+
+* It is a lightweight scanner, not an IDL compiler. It does not expand macros,
+  evaluate `#ifdef`/`#if`, or report errors.
+* There is no Find All References, Rename or completion yet.
+* Only files inside the opened folder are indexed. A file opened from elsewhere
+  sees its own declarations plus the folder's index.
+* VS Code's `files.exclude` setting also hides files from the index.
+
+## Troubleshooting
+
+**Nothing happens on F12 or Ctrl+click.**
+
+1. Check that the language mode in the bottom-right corner of the status bar
+   says **OMG IDL**. If not, click it and pick OMG IDL. Another IDL extension may
+   have claimed `.idl` files; disable it or set
+   `"files.associations": { "*.idl": "omg.idl" }` in your settings.
+2. Check that the installed version is 1.1.0 (see [After installing](#after-installing)).
+   The original 1.0.x only highlights syntax.
+3. In Cursor, make sure you installed with `cursor --install-extension`, not `code`.
+4. Make sure the file is inside the folder you opened.
+5. Reload the window.
+
+**Ctrl+click goes to the wrong copy of a file.** The copy that the current file
+reaches through its `#include` lines wins. If the file does not include the type's
+file, the choice between copies is arbitrary. Add the missing `#include`, or hide
+the extra copies with `files.exclude`.
+
+**Something else.** Open the Output panel, choose **Extension Host** in its
+dropdown, and look for lines that mention `omg-idl`.
+
+## Build from source
+
+You need [Node.js](https://nodejs.org) 18 or newer and npm.
+
+```sh
+git clone https://github.com/RoyiBenZeev/vscode-omg-idl.git
+cd vscode-omg-idl
+npm install
+npm test             # compiles and runs the unit tests
+npm run package      # writes omg-idl-<version>.vsix in this folder
+```
+
+Then [install](#install) the `.vsix`.
+
+If your npm is set up to use a private registry, run
+`npm install --registry=https://registry.npmjs.org/` so `package-lock.json`
+keeps pointing at the public registry.
+
+To release a new build, raise `version` in `package.json`, add a line under
+[Release Notes](#release-notes), and run `npm run package` again.
+
+## Develop
+
+| Command | What it does |
+|---|---|
+| `npm run compile` | Compile `src/` to `out/` once |
+| `npm run watch` | Recompile on every save |
+| `npm test` | Compile, then run the unit tests in `src/test/` with Node's test runner |
+| `npm run package` | Build the `.vsix` (runs `compile` first) |
+
+To try changes without installing: open this folder in VS Code or Cursor and
+press F5 (**Run Extension**). That compiles the extension and opens a second
+window, the Extension Development Host, with your build loaded. Open a folder of
+`.idl` files in that window. After changing code, run `npm run compile` (or keep
+`npm run watch` running) and press Ctrl+R in that window to reload it.
+
+### Project layout
+
+| Path | What it is |
+|---|---|
+| `src/parser.ts` | Reads one IDL file and returns its declarations (name, scoped name, kind, ranges, docs), `#include` lines and scope ranges. No VS Code dependency. |
+| `src/index.ts` | `IdlIndex`: all parsed files, scoped-name lookup, `#include` resolution and ranking of duplicate matches. No VS Code dependency. |
+| `src/extension.ts` | Wires the index into VS Code: file watching and the definition, hover, document link, outline and workspace symbol providers. |
+| `src/test/navigation.test.ts` | Unit tests for the parser and the index. |
+| `syntaxes/omg.idl.tmLanguage.json` | The syntax highlighting grammar. |
+| `.vscode/launch.json` | The F5 **Run Extension** configuration. |
+
+`parser.ts` and `index.ts` do not import `vscode`, so they are tested with plain
+Node. Add a test there for any change to parsing or lookup.
+
+## How it works
+
+1. On startup the extension reads every `**/*.idl` file in the workspace and
+   parses it with a small scanner that tracks `{ }` nesting to know which module
+   or type each declaration is in.
+2. A file watcher re-parses files when they change on disk. Open editors are
+   re-parsed on every edit, so unsaved changes are navigable.
+3. For go to definition, the extension takes the scoped name under the cursor,
+   finds the scope the cursor is in, and looks the name up from that scope
+   outwards. Matches are ranked: real definitions before forward declarations,
+   then the current file, then the files it includes, then everything else.
+   Only the best-ranked group is shown.
 
 ## Release Notes
 
