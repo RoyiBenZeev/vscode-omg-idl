@@ -2,11 +2,11 @@
     "name": "omg-idl",
     "publisher": "RTI",
     "displayName": "OMG IDL",
-    "description": "Syntax highlighting for the OMG Interface Definition Language (IDL)",
-    "version": "1.0.1",
+    "description": "Syntax highlighting, go to definition, hover, outline and symbol search for the OMG Interface Definition Language (IDL)",
+    "version": "1.1.0",
     "icon": "images/icon.png",
     "engines": {
-        "vscode": "^1.33.0"
+        "vscode": "^1.75.0"
     },
     "categories": [
         "Programming Languages"
@@ -36,5 +36,23 @@
     "repository": {
         "type": "git",
         "url": "https://github.com/rticommunity/vscode-omg-idl.git"
+    },
+    "main": "./out/extension.js",
+    "activationEvents": [
+        "onLanguage:omg.idl",
+        "workspaceContains:**/*.idl"
+    ],
+    "scripts": {
+        "compile": "tsc -p .",
+        "watch": "tsc -watch -p .",
+        "test": "tsc -p . && node --test 'out/test/*.test.js'",
+        "package": "vsce package",
+        "vscode:prepublish": "npm run compile"
+    },
+    "devDependencies": {
+        "@types/node": "^20.19.43",
+        "@types/vscode": "^1.75.0",
+        "@vscode/vsce": "^4.1.1",
+        "typescript": "^5.9.3"
     }
 }
