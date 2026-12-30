@@ -136,6 +136,37 @@ test('include resolution and ranking prefer the included copy', () => {
   assert.deepEqual(idx.rank(idx.lookup('shapes::Point', ''), fwd).map((h) => [h.file, h.decl.forward]), [[mine, false]]);
 });
 
+test('references find every use of a declaration across files', () => {
+  const USER = `#include "shapes.idl"
+module app {
+  struct Track { ::shapes::Point at; shapes::Color c; };
+  const shapes::Color DEFAULT = shapes::Color::RED;
+};
+`;
+  const root = path.join(path.sep, 'ws', 'idl');
+  const texts: Record<string, string> = {
+    [path.join(root, 'shapes.idl')]: SHAPES,
+    [path.join(root, 'units', 'Length.idl')]: LENGTH,
+    [path.join(root, 'user.idl')]: USER,
+  };
+  const idx = new IdlIndex();
+  for (const [file, text] of Object.entries(texts)) idx.set(file, text);
+  // "file:line:text" for each reference, text being what the range covers.
+  const refs = (fqn: string) => idx.references(fqn).map((r) =>
+    `${path.basename(r.file)}:${r.start.line}:${texts[r.file].split('\n')[r.start.line].slice(r.start.character, r.end.character)}`);
+
+  // The typedef, Circle.center and Value.p in shapes.idl, and Track.at in user.idl.
+  // The declaration `struct Point` itself is not a use.
+  assert.deepEqual(refs('shapes::Point'), ['shapes.idl:23:Point', 'shapes.idl:28:Point', 'shapes.idl:34:Point', 'user.idl:2:Point']);
+  // `units::Meters` is a use of the module and of the typedef; member names are not uses.
+  assert.deepEqual(refs('units::Meters'), ['shapes.idl:19:Meters', 'shapes.idl:20:Meters']);
+  assert.deepEqual(refs('units'), ['shapes.idl:19:units', 'shapes.idl:20:units']);
+  // A short name inside the module, and scoped names from another module.
+  assert.deepEqual(refs('shapes::Color'), ['shapes.idl:29:Color', 'user.idl:2:Color', 'user.idl:3:Color', 'user.idl:3:Color']);
+  assert.deepEqual(refs('shapes::Color::RED'), ['user.idl:3:RED']);
+  assert.deepEqual(refs('shapes::detail::Circle'), []);
+});
+
 test('search skips modules and forward declarations', () => {
   const idx = new IdlIndex();
   idx.set('/a.idl', SHAPES);

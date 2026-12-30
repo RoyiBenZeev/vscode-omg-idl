@@ -2,8 +2,8 @@
     "name": "omg-idl",
     "publisher": "RTI",
     "displayName": "OMG IDL",
-    "description": "Syntax highlighting, go to definition, hover, outline and symbol search for the OMG Interface Definition Language (IDL)",
-    "version": "1.1.0",
+    "description": "Syntax highlighting, go to definition, find references, hover, outline and symbol search for the OMG Interface Definition Language (IDL)",
+    "version": "1.2.0",
     "icon": "images/icon.png",
     "engines": {
         "vscode": "^1.75.0"

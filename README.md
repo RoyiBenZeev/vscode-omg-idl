@@ -16,8 +16,8 @@ including most of the rules from the following building blocks:
 ![Syntax Highlighting](https://raw.githubusercontent.com/rticommunity/vscode-omg-idl/master/images/hello_world_idl.png)
 
 On top of highlighting, this fork adds code navigation: go to definition,
-clickable `#include` paths, hover docs, document outline and workspace symbol
-search. It works in VS Code and in editors built on it, such as Cursor.
+find all references, clickable `#include` paths, hover docs, document outline
+and workspace symbol search. It works in VS Code and in editors built on it, such as Cursor.
 
 - [Install](#install)
 - [Use](#use)
@@ -37,7 +37,7 @@ RTI "OMG IDL" extension if you have it installed.
 ### VS Code
 
 ```sh
-code --install-extension omg-idl-1.1.0.vsix --force
+code --install-extension omg-idl-1.2.0.vsix --force
 ```
 
 Or in the UI: Extensions view → `···` menu → **Install from VSIX…** → pick the file.
@@ -48,7 +48,7 @@ Cursor keeps its own extensions, separate from VS Code. Use the `cursor` command
 not `code`:
 
 ```sh
-cursor --install-extension omg-idl-1.1.0.vsix --force
+cursor --install-extension omg-idl-1.2.0.vsix --force
 ```
 
 Or in the UI: Extensions view → `···` menu → **Install from VSIX…**.
@@ -61,7 +61,7 @@ Check that the new version is active:
 
 ```sh
 code --list-extensions --show-versions | grep omg-idl     # or: cursor --list-extensions ...
-# rti.omg-idl@1.1.0
+# rti.omg-idl@1.2.0
 ```
 
 ### Uninstall or go back to the RTI version
@@ -82,6 +82,7 @@ extension indexes every `.idl` file in that folder in the background; about
 |---|---|
 | Go to the definition of a type | F12 or Ctrl+click the type name |
 | Peek the definition inline | Alt+F12 |
+| See everything that uses a type | Shift+F12 (peek) or Alt+Shift+F12 (References view), or right-click → **Find All References** |
 | Go to a module | Ctrl+click the module part: `geo` in `geo::Point` |
 | Open an included file | Ctrl+click the path in `#include "geo/Point.idl"` |
 | Read a type's documentation | Hover over the type name |
@@ -107,6 +108,11 @@ Ctrl is Cmd on macOS.
 * **Includes** are looked up next to the including file first. Otherwise any file
   in the workspace whose path ends with the include path matches, so includes
   relative to a `src/` or `idl/` root work without any setup.
+* **References** are every place a name resolves to the declaration: member
+  types, typedefs, `sequence<...>` and `map<...>` parameters, base types, union
+  discriminators and case labels, and constant values. Each part of a scoped name
+  counts on its own, so `geo::Point` is a reference to both `geo` and `geo::Point`.
+  Member names, declaration names and annotation arguments are not references.
 * **Duplicate copies.** When the same file exists in several places (for example
   vendored copies under `third_party/`), go to definition picks the copy in the
   current file or in the files it includes. A real definition always wins over a
@@ -116,7 +122,9 @@ Ctrl is Cmd on macOS.
 
 * It is a lightweight scanner, not an IDL compiler. It does not expand macros,
   evaluate `#ifdef`/`#if`, or report errors.
-* There is no Find All References, Rename or completion yet.
+* There is no Rename or completion yet.
+* Find All References lists uses in every copy of a duplicated file, not only
+  the copy you are in.
 * Only files inside the opened folder are indexed. A file opened from elsewhere
   sees its own declarations plus the folder's index.
 * VS Code's `files.exclude` setting also hides files from the index.
@@ -129,7 +137,7 @@ Ctrl is Cmd on macOS.
    says **OMG IDL**. If not, click it and pick OMG IDL. Another IDL extension may
    have claimed `.idl` files; disable it or set
    `"files.associations": { "*.idl": "omg.idl" }` in your settings.
-2. Check that the installed version is 1.1.0 (see [After installing](#after-installing)).
+2. Check that the installed version is 1.2.0 (see [After installing](#after-installing)).
    The original 1.0.x only highlights syntax.
 3. In Cursor, make sure you installed with `cursor --install-extension`, not `code`.
 4. Make sure the file is inside the folder you opened.
@@ -183,9 +191,9 @@ window, the Extension Development Host, with your build loaded. Open a folder of
 
 | Path | What it is |
 |---|---|
-| `src/parser.ts` | Reads one IDL file and returns its declarations (name, scoped name, kind, ranges, docs), `#include` lines and scope ranges. No VS Code dependency. |
-| `src/index.ts` | `IdlIndex`: all parsed files, scoped-name lookup, `#include` resolution and ranking of duplicate matches. No VS Code dependency. |
-| `src/extension.ts` | Wires the index into VS Code: file watching and the definition, hover, document link, outline and workspace symbol providers. |
+| `src/parser.ts` | Reads one IDL file and returns its declarations (name, scoped name, kind, ranges, docs), name uses, `#include` lines and scope ranges. No VS Code dependency. |
+| `src/index.ts` | `IdlIndex`: all parsed files, scoped-name lookup, references, `#include` resolution and ranking of duplicate matches. No VS Code dependency. |
+| `src/extension.ts` | Wires the index into VS Code: file watching and the definition, references, hover, document link, outline and workspace symbol providers. |
 | `src/test/navigation.test.ts` | Unit tests for the parser and the index. |
 | `syntaxes/omg.idl.tmLanguage.json` | The syntax highlighting grammar. |
 | `.vscode/launch.json` | The F5 **Run Extension** configuration. |
@@ -205,8 +213,15 @@ Node. Add a test there for any change to parsing or lookup.
    outwards. Matches are ranked: real definitions before forward declarations,
    then the current file, then the files it includes, then everything else.
    Only the best-ranked group is shown.
+4. For find all references, the extension resolves the name under the cursor the
+   same way, then resolves every name use in the workspace from its own scope and
+   keeps the ones that land on the same declaration.
 
 ## Release Notes
+
+### 1.2.0
+
+Find All References.
 
 ### 1.1.0
 

@@ -25,7 +25,15 @@ export interface Decl {
 export interface Include { path: string; start: Pos; end: Pos }   // range of the path text
 export interface ScopeRange { fqn: string; start: number; end: number } // body offsets
 
-export interface ParsedFile { decls: Decl[]; includes: Include[]; scopes: ScopeRange[] }
+// A use of a (possibly scoped) name, e.g. `geo::Point` in a member type.
+// Each segment keeps its own range so `geo` and `Point` can be matched separately.
+export interface Ref {
+  absolute: boolean;      // written with a leading '::'
+  offset: number;         // offset of the first segment, for scopeAt
+  segments: { name: string; start: Pos; end: Pos }[];
+}
+
+export interface ParsedFile { decls: Decl[]; includes: Include[]; scopes: ScopeRange[]; refs: Ref[] }
 
 interface Tok { t: string; s: number; e: number; doc?: string }
 
@@ -34,6 +42,17 @@ const TYPE_KW = new Set<string>([
   'valuetype', 'eventtype', 'component', 'home', 'porttype', 'connector',
 ]);
 const IDENT = /^[A-Za-z_]\w*$/;
+// Words that are never a reference to a user type.
+const KEYWORDS = new Set<string>([
+  ...TYPE_KW, 'module', 'typedef', 'const', 'native', 'switch', 'case', 'default',
+  'sequence', 'string', 'wstring', 'map', 'fixed', 'long', 'short', 'unsigned', 'double',
+  'float', 'boolean', 'char', 'wchar', 'octet', 'int8', 'uint8', 'int16', 'uint16', 'int32',
+  'uint32', 'int64', 'uint64', 'any', 'void', 'in', 'out', 'inout', 'oneway', 'raises',
+  'attribute', 'readonly', 'abstract', 'local', 'custom', 'truncatable', 'supports',
+  'public', 'private', 'factory', 'bitfield', 'TRUE', 'FALSE', 'Object', 'ValueBase',
+]);
+// A name followed by one of these, right after a type, is the declarator (`Point p;`), not a use.
+const DECLARATOR_END = new Set([';', ',', '[', '=', ')']);
 
 export function parse(text: string): ParsedFile {
   const lineStarts = [0];
@@ -55,8 +74,10 @@ export function parse(text: string): ParsedFile {
 
   let stmt: Tok | undefined;      // first token of the current declaration
   let annDoc: string | undefined; // text from @doc(...)
+  const declNames = new Set<number>(); // offsets of declaration name tokens
 
   const add = (kind: Kind, nameTok: Tok, scope: string, forward = false): Decl => {
+    declNames.add(nameTok.s);
     const first = stmt ?? nameTok;
     const d: Decl = {
       name: nameTok.t, fqn: join(scope, nameTok.t), kind, scope, forward,
@@ -134,6 +155,7 @@ export function parse(text: string): ParsedFile {
           if (toks[m].t === '(') { m = skipGroup(m) - 1; continue; }
           if (IDENT.test(toks[m].t) && (toks[m + 1]?.t === ',' || m + 1 === close)) {
             const e = toks[m];
+            declNames.add(e.s);
             decls.push({
               name: e.t, fqn: join(d.fqn, e.t), kind: 'enumerator', scope: d.fqn, forward: false,
               nameStart: pos(e.s), nameEnd: pos(e.e), start: pos(e.s), end: pos(e.e), doc: e.doc,
@@ -182,7 +204,43 @@ export function parse(text: string): ParsedFile {
     if (t === 'native' && next && IDENT.test(next.t)) { add('native', next, scope); k++; continue; }
   }
 
-  return { decls, includes, scopes };
+  return { decls, includes, scopes, refs: collectRefs(toks, declNames, pos) };
+}
+
+// Every name use that is not a keyword, inside an annotation, a declaration name or a
+// declarator (member, parameter, typedef or const name).
+function collectRefs(toks: Tok[], declNames: Set<number>, pos: (o: number) => Pos): Ref[] {
+  const refs: Ref[] = [];
+  for (let k = 0; k < toks.length; k++) {
+    if (toks[k].t === '@') {
+      // Skip the annotation name and its arguments: `@verbatim(language="c")`, `@key`.
+      k++;
+      if (toks[k + 1]?.t === '(') {
+        for (let depth = 0, m = k + 1; m < toks.length; m++) {
+          if (toks[m].t === '(') depth++;
+          else if (toks[m].t === ')' && --depth === 0) { k = m; break; }
+        }
+      }
+      continue;
+    }
+    const first = k;
+    const absolute = toks[k].t === '::';
+    let j = absolute ? k + 1 : k;
+    if (!IDENT.test(toks[j]?.t ?? '')) continue;
+    const segs: Tok[] = [toks[j]];
+    while (toks[j + 1]?.t === '::' && IDENT.test(toks[j + 2]?.t ?? '')) { j += 2; segs.push(toks[j]); }
+    k = j;
+    const prev = toks[first - 1];
+    const next = toks[j + 1];
+    if (segs.length === 1 && !absolute && (KEYWORDS.has(segs[0].t) || declNames.has(segs[0].s))) continue;
+    if (next && DECLARATOR_END.has(next.t) && prev && (prev.t === '>' || (IDENT.test(prev.t) && prev.t !== 'case'))) continue;
+    refs.push({
+      absolute,
+      offset: segs[0].s,
+      segments: segs.map((s) => ({ name: s.t, start: pos(s.s), end: pos(s.e) })),
+    });
+  }
+  return refs;
 }
 
 // Index of the '}' matching the '{' at j (enum bodies hold no nested braces).

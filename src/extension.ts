@@ -88,6 +88,16 @@ export function activate(ctx: vscode.ExtensionContext): void {
       },
     }),
 
+    vscode.languages.registerReferenceProvider(selector, {
+      async provideReferences(doc, position, context) {
+        const r = await resolveAt(doc, position);
+        if (!r?.hits.length) return [];
+        const uses = index.references(r.hits[0].decl.fqn)
+          .map((u) => new vscode.Location(vscode.Uri.file(u.file), toRange(u.start, u.end)));
+        return context.includeDeclaration ? [...r.hits.map(location), ...uses] : uses;
+      },
+    }),
+
     vscode.languages.registerHoverProvider(selector, {
       async provideHover(doc, position) {
         const r = await resolveAt(doc, position);

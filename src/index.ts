@@ -1,8 +1,9 @@
 // Workspace-wide symbol index and IDL name resolution. No vscode import.
 import * as path from 'path';
-import { Decl, Include, ParsedFile, parse } from './parser';
+import { Decl, Include, ParsedFile, Pos, parse, scopeAt } from './parser';
 
 export interface Hit { file: string; decl: Decl }
+export interface RefHit { file: string; start: Pos; end: Pos }
 
 export class IdlIndex {
   readonly files = new Map<string, ParsedFile>();
@@ -89,6 +90,25 @@ export class IdlIndex {
       }
     }
     return seen;
+  }
+
+  // Every use, in any file, of a name that resolves to `fqn`. Each segment of a scoped
+  // name counts on its own: `geo::Point` is a use of `geo` and of `geo::Point`.
+  references(fqn: string): RefHit[] {
+    const last = fqn.slice(fqn.lastIndexOf(':') + 1);
+    const out: RefHit[] = [];
+    for (const [file, parsed] of this.files) {
+      for (const ref of parsed.refs) {
+        ref.segments.forEach((seg, i) => {
+          if (seg.name !== last) return;   // cheap filter before the scoped lookup
+          const name = (ref.absolute ? '::' : '') + ref.segments.slice(0, i + 1).map((s) => s.name).join('::');
+          if (this.lookup(name, scopeAt(parsed, ref.offset)).some((h) => h.decl.fqn === fqn)) {
+            out.push({ file, start: seg.start, end: seg.end });
+          }
+        });
+      }
+    }
+    return out;
   }
 
   search(query: string, limit = 500): Hit[] {
