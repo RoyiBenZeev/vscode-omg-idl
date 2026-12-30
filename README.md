@@ -187,6 +187,45 @@ window, the Extension Development Host, with your build loaded. Open a folder of
 `.idl` files in that window. After changing code, run `npm run compile` (or keep
 `npm run watch` running) and press Ctrl+R in that window to reload it.
 
+### Test a build before sharing it
+
+1. Build from a clean state, so the result matches what others will build:
+
+   ```sh
+   rm -rf out node_modules omg-idl-*.vsix
+   npm ci
+   npm test
+   npm run package
+   ```
+
+2. Open a test window with this build on a folder of your own `.idl` files,
+   without installing anything:
+
+   ```sh
+   cursor --new-window --extensionDevelopmentPath="$PWD" /path/to/your/idl/folder
+   # VS Code: code --new-window --extensionDevelopmentPath="$PWD" /path/to/your/idl/folder
+   ```
+
+   The window title starts with **[Extension Development Host]**.
+
+3. In that window, check that the status bar's language mode says **OMG IDL**, then
+   go through these checks:
+
+   | Check | Expected |
+   |---|---|
+   | F12 on a type used in a struct member, e.g. `geo::Point` in `geo::Point at;` | Jumps to `struct Point` |
+   | Ctrl+click the module part, `geo` | Jumps to `module geo` |
+   | Ctrl+click an `#include "..."` path | Opens that file |
+   | Hover a type that has a comment or `@doc` above it | Shows kind, scoped name and the doc |
+   | Shift+F12 on a struct's name in its declaration | Lists every member, typedef and sequence that uses it |
+   | A use written as `@optional ::geo::Point p;` | Found by both F12 and Shift+F12 |
+   | Ctrl+Shift+O | Outline lists modules, types and enum values |
+   | Ctrl+T, type part of a type name | The type is listed |
+
+4. If something fails, open the Output panel in the test window and choose
+   **Extension Host** to see errors. Close the test window when done, then
+   [install](#install) the `.vsix`.
+
 ### Project layout
 
 | Path | What it is |
